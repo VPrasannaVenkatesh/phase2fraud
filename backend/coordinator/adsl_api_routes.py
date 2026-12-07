@@ -642,3 +642,64 @@ def get_transaction_comprehensive_report(transaction_id: str):
     }
 
 
+# ── Phase 5: Unsupervised Novelty Detection (EdgeGAE) API Endpoints ──────────
+
+@adsl_router.get("/novelty/account/{account_id}")
+def get_account_novelty_assessment(account_id: str, refresh: bool = False):
+    """
+    Returns the latest unsupervised EdgeGAE novelty assessment for an account.
+    Computes on-demand from GLOBAL_NETWORK_GRAPH if not cached or if refresh=True.
+    """
+    from novelty.predictor import GLOBAL_NOVELTY_PREDICTOR
+    from novelty.storage import (
+        fetch_latest_novelty_assessment,
+        save_novelty_account_assessment,
+    )
+
+    if not refresh:
+        stored = fetch_latest_novelty_assessment(account_id)
+        if stored:
+            return {"status": "ok", "source": "stored", "assessment": stored}
+
+    live = GLOBAL_NOVELTY_PREDICTOR.score_account(account_id=account_id)
+    if live.get("model_loaded") and live.get("top_contributing_features"):
+        try:
+            save_novelty_account_assessment(live)
+        except Exception:
+            pass
+    return {"status": "ok", "source": "live", "assessment": live}
+
+
+@adsl_router.get("/novelty/flagged")
+def get_flagged_novelty_accounts(limit: int = 50, anomalous_only: bool = False):
+    """Returns accounts scored/flagged by the unsupervised EdgeGAE slow path."""
+    from novelty.storage import fetch_flagged_novelty_accounts
+
+    records = fetch_flagged_novelty_accounts(limit=limit, anomalous_only=anomalous_only)
+    return {
+        "status": "ok",
+        "count": len(records),
+        "accounts": records,
+    }
+
+
+@adsl_router.get("/unified/account/{account_id}")
+def get_unified_account_assessment(account_id: str):
+    """
+    Runs the unified ADSLUnifiedModel (BiDirGatedEdgeGATv2 + EdgeGAE) in a single
+    pass over the account's recent subgraph, returning unified, supervised, and
+    novelty scores plus real feature-level explanations.
+    """
+    from adsl_opt.unified_predictor import GLOBAL_UNIFIED_PREDICTOR
+    from novelty.storage import save_novelty_account_assessment
+
+    res = GLOBAL_UNIFIED_PREDICTOR.predict_account(account_id=account_id)
+    if res.get("model_loaded") and res.get("top_contributing_features"):
+        try:
+            save_novelty_account_assessment(res)
+        except Exception:
+            pass
+    return {"status": "ok", "assessment": res}
+
+
+

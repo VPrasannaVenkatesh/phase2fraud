@@ -11,12 +11,19 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODELS_DIR = os.path.join(BASE_DIR, "..", "models")
 MODEL_PATH = os.path.join(MODELS_DIR, "gnn_mule_detector.pt")
 METADATA_PATH = os.path.join(MODELS_DIR, "gnn_model_metadata.json")
+MODEL_PATH_V2 = os.path.join(MODELS_DIR, "gnn_mule_detector_v2_edge_gatv2.pt")
+METADATA_PATH_V2 = os.path.join(MODELS_DIR, "gnn_model_metadata_v2_edge_gatv2.json")
+SCALER_PATH_V2 = os.path.join(MODELS_DIR, "gnn_feature_norm_v2.json")
+ABLATION_RESULTS_PATH_V2 = os.path.join(MODELS_DIR, "ablation_results_v2.json")
+BENCHMARK_RESULTS_PATH_V2 = os.path.join(MODELS_DIR, "benchmark_results_v2.json")
 
 os.makedirs(MODELS_DIR, exist_ok=True)
 
 # ── Model Version ──────────────────────────────────────────────────────────────
 GNN_MODEL_VERSION = "v1.0.0-gatv2"
+GNN_MODEL_VERSION_V2 = "v2.0.0-edge-gatv2"
 GNN_MODEL_TYPE = "GATv2"
+GNN_MODEL_TYPE_V2 = "EDGE_GATV2"
 
 # ── Feature Dimensions ─────────────────────────────────────────────────────────
 NODE_FEATURE_DIM = 22   # 22 node features (see graph_features.py)
@@ -96,14 +103,14 @@ GNN_TRIGGER_SCORE_THRESHOLD = 31.0  # Combined score threshold to trigger GNN
 
 # ── Auto-Label Thresholds (topology-based labelling from graph) ───────────────
 LABEL_THRESHOLDS = {
-    # MULE: high fan-in AND fan-out AND short dwell, or participates in cycle
-    "mule_min_in_degree":     3,
-    "mule_min_out_degree":    2,
+    # MULE: high fan-in AND fan-out AND short dwell, or high flow hub
+    "mule_min_in_degree":     9,
+    "mule_min_out_degree":    12,
     "mule_min_short_dwell":   1,
     # SUSPICIOUS: elevated connectivity
-    "suspicious_min_in":      2,
-    "suspicious_min_out":     2,
-    "suspicious_min_degree":  4,
+    "suspicious_min_in":      8,
+    "suspicious_min_out":     11,
+    "suspicious_min_degree":  16,
     # Short dwell seconds threshold
     "short_dwell_seconds":    120,
 }
@@ -149,3 +156,93 @@ NETWORK_PATTERNS = [
     "ISOLATED_ACCOUNT",
     "UNKNOWN",
 ]
+
+# ── Edge Feature Names (canonical order for training & inference) ─────────────
+EDGE_FEATURE_NAMES: List[str] = [
+    "norm_amt",       # [0] Log-normalised total transaction amount
+    "norm_dwell",     # [1] Normalised minimum dwell time (dwell / 86400)
+    "is_cross",       # [2] Binary cross-bank indicator
+    "type_upi",       # [3] Fraction of UPI transactions on edge
+    "type_imps",      # [4] Fraction of IMPS transactions on edge
+    "type_neft",      # [5] Fraction of NEFT transactions on edge
+    "tx_risk_est",    # [6] Heuristic edge risk estimate
+    "rapid_fwd",      # [7] Binary rapid forwarding indicator (dwell <= 120s)
+    "recip_new",      # [8] Binary new-recipient indicator
+    "hour_norm",      # [9] Mean normalised transaction hour (hour / 23.0)
+]
+
+# ── Stage C-4B Controlled Feature Ablation Configurations ─────────────────────
+ABLATION_CONFIGS: Dict[str, Dict[str, Any]] = {
+    "A0": {
+        "id": "A0",
+        "name": "Full 22 Node + 10 Edge Feature Model",
+        "drop_node_indices": [],
+        "drop_edge_indices": [],
+        "zero_all_edge_attr": False,
+        "self_loop_only": False,
+    },
+    "A1": {
+        "id": "A1",
+        "name": "Remove Direct Label-Rule Features",
+        "drop_node_indices": [7, 8, 9, 10, 13, 14, 15, 21],
+        "drop_edge_indices": [1, 6, 7],
+        "zero_all_edge_attr": False,
+        "self_loop_only": False,
+    },
+    "A2": {
+        "id": "A2",
+        "name": "Remove Direct and Strongly Correlated Topology Features",
+        "drop_node_indices": [2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 14, 15, 16, 21],
+        "drop_edge_indices": [1, 6, 7],
+        "zero_all_edge_attr": False,
+        "self_loop_only": False,
+    },
+    "A3": {
+        "id": "A3",
+        "name": "Remove Direct, Correlated and Upstream Risk Features",
+        "drop_node_indices": [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 14, 15, 16, 17, 21],
+        "drop_edge_indices": [1, 6, 7],
+        "zero_all_edge_attr": False,
+        "self_loop_only": False,
+    },
+    "A4": {
+        "id": "A4",
+        "name": "Full Node Features with All Edge Attributes Removed",
+        "drop_node_indices": [],
+        "drop_edge_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        "zero_all_edge_attr": True,
+        "self_loop_only": False,
+    },
+    "A5_A0": {
+        "id": "A5_A0",
+        "name": "Self-Loop-Only Message-Passing Ablation (A0 Node Features)",
+        "drop_node_indices": [],
+        "drop_edge_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        "zero_all_edge_attr": True,
+        "self_loop_only": True,
+    },
+    "A5_A1": {
+        "id": "A5_A1",
+        "name": "Self-Loop-Only Message-Passing Ablation (A1 Node Features)",
+        "drop_node_indices": [7, 8, 9, 10, 13, 14, 15, 21],
+        "drop_edge_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        "zero_all_edge_attr": True,
+        "self_loop_only": True,
+    },
+    "A5_A2": {
+        "id": "A5_A2",
+        "name": "Self-Loop-Only Message-Passing Ablation (A2 Node Features)",
+        "drop_node_indices": [2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 14, 15, 16, 21],
+        "drop_edge_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        "zero_all_edge_attr": True,
+        "self_loop_only": True,
+    },
+    "A5_A3": {
+        "id": "A5_A3",
+        "name": "Self-Loop-Only Message-Passing Ablation (A3 Node Features)",
+        "drop_node_indices": [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 14, 15, 16, 17, 21],
+        "drop_edge_indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+        "zero_all_edge_attr": True,
+        "self_loop_only": True,
+    },
+}

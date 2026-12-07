@@ -69,7 +69,8 @@ def calculate_network_risk_propagation(
             
             # Base risk of sender account
             pred_risk = float(pred_node.get("risk_score", 0.0) or 0.0)
-            dwell_sec = float(edge_data.get("dwell_time_seconds", -1.0) or -1.0)
+            raw_dwell = edge_data.get("dwell_time_seconds", -1.0)
+            dwell_sec = float(-1.0 if raw_dwell is None else raw_dwell)
             
             # Amplifier if rapid forwarding
             multiplier = dwell_mult if (0.0 <= dwell_sec <= 60.0) else 1.0

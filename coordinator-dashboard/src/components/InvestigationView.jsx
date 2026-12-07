@@ -23,6 +23,7 @@ export function InvestigationView() {
   const [provenance, setProvenance] = useState(null);
   const [propagation, setPropagation] = useState(null);
   const [subgraph, setSubgraph] = useState(null);
+  const [novelty, setNovelty] = useState(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [releaseNote, setReleaseNote] = useState('');
   const [actionMessage, setActionMessage] = useState('');
@@ -56,14 +57,18 @@ export function InvestigationView() {
     setLoadingDetails(true);
     try {
       const accId = tx.receiver_account_id || tx.sender_account_id;
-      const [prov, prop, sub] = await Promise.all([
+      const [prov, prop, sub, uni] = await Promise.all([
         coordinatorApi.getProvenance(accId, 3),
         coordinatorApi.getRiskPropagation(accId, tx.amount ? 80.0 : 50.0, 60.0),
         coordinatorApi.getSubgraph(accId, 2),
+        coordinatorApi.getUnifiedAssessment(accId).catch(() =>
+          coordinatorApi.getNoveltyAssessment(accId).catch(() => null)
+        ),
       ]);
       setProvenance(prov);
       setPropagation(prop);
       setSubgraph(sub);
+      setNovelty(uni?.assessment || null);
     } catch (err) {
       console.error('Error fetching investigation details:', err);
     } finally {
@@ -120,6 +125,14 @@ Investigator: Senior AML Forensic Agent (ADSL Network Layer)
 [4] CONTROLLED FUNDS & LIEN STATUS
   Active Liens Held : ${liensData.active_liens_count}
   Total Held Funds  : INR ${liensData.total_held_amount.toLocaleString('en-IN')}
+
+[5] UNIFIED ADSL OPT + EdgeGAE ASSESSMENT (Slow Path)
+  Unified Score     : ${novelty ? `${Number(novelty.unified_score ?? novelty.novelty_score ?? 0).toFixed(1)} / 100 (${novelty.classification || novelty.risk_level})` : 'N/A'}
+  ADSL OPT (Sup)    : ${novelty?.supervised_score != null ? `${Number(novelty.supervised_score).toFixed(1)} / 100` : 'N/A'}
+  EdgeGAE (Novelty) : ${novelty ? `${Number(novelty.novelty_score || 0).toFixed(1)} / 100 (${novelty.is_anomalous ? 'ANOMALOUS' : 'NORMAL'})` : 'N/A'}
+  Model Version     : ${novelty?.model_version || 'v1.0.0-adsl-unified-opt'}
+  Top Reasons       :
+${(novelty?.reasons?.length ? novelty.reasons : ['No deviation recorded.']).map((r) => `    - ${r}`).join('\n')}
 ========================================================================
 `;
     const blob = new Blob([reportText], { type: 'text/plain' });
@@ -301,6 +314,73 @@ Investigator: Senior AML Forensic Agent (ADSL Network Layer)
                     ₹{Number(selectedTx.amount || 0).toLocaleString('en-IN')}
                   </div>
                 </div>
+              </div>
+
+              {/* Unified ADSL OPT + EdgeGAE Card */}
+              <div className="card" style={{ padding: '16px 20px', borderLeft: `4px solid ${(novelty?.is_anomalous || (novelty?.unified_score || 0) >= 60) ? '#F59E0B' : '#10B981'}` }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                  <h4 style={{ margin: 0, fontSize: '0.85rem', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <AlertTriangle size={14} color={(novelty?.is_anomalous || (novelty?.unified_score || 0) >= 60) ? '#F59E0B' : '#10B981'} />
+                    <span>Unified Graph Defense (ADSL OPT + EdgeGAE)</span>
+                  </h4>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="mono" style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+                      {novelty?.model_version || 'v1.0.0-adsl-unified-opt'}
+                    </span>
+                    <span style={{
+                      padding: '2px 8px',
+                      borderRadius: 999,
+                      fontSize: '0.7rem',
+                      fontWeight: 800,
+                      background: (novelty?.is_anomalous || novelty?.classification === 'MULE') ? 'rgba(245, 158, 11, 0.18)' : 'rgba(16, 185, 129, 0.16)',
+                      color: (novelty?.is_anomalous || novelty?.classification === 'MULE') ? '#FBBF24' : '#34D399',
+                    }}>
+                      {novelty ? (novelty.classification || (novelty.is_anomalous ? 'NOVELTY ANOMALY' : 'NORMAL')) : 'PENDING'}
+                    </span>
+                  </div>
+                </div>
+
+                {novelty ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+                      <div style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '10px 12px', borderRadius: 8, textAlign: 'center' }}>
+                        <div style={{ fontSize: '0.66rem', color: 'var(--text-muted)', fontWeight: 700 }}>UNIFIED SCORE</div>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: scoreColor(novelty.unified_score ?? novelty.novelty_score ?? 0), marginTop: 2 }}>
+                          {Number(novelty.unified_score ?? novelty.novelty_score ?? 0).toFixed(1)}
+                        </div>
+                        <div style={{ fontSize: '0.66rem', color: 'var(--text-secondary)' }}>/ 100 ({novelty.risk_level})</div>
+                      </div>
+                      <div style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '10px 12px', borderRadius: 8, textAlign: 'center' }}>
+                        <div style={{ fontSize: '0.66rem', color: 'var(--text-muted)', fontWeight: 700 }}>ADSL OPT (KNOWN)</div>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: scoreColor(novelty.supervised_score ?? 0), marginTop: 2 }}>
+                          {novelty.supervised_score != null ? Number(novelty.supervised_score).toFixed(1) : '—'}
+                        </div>
+                        <div style={{ fontSize: '0.66rem', color: 'var(--text-secondary)' }}>Supervised BiDir-GATv2</div>
+                      </div>
+                      <div style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '10px 12px', borderRadius: 8, textAlign: 'center' }}>
+                        <div style={{ fontSize: '0.66rem', color: 'var(--text-muted)', fontWeight: 700 }}>EdgeGAE (UNSEEN)</div>
+                        <div style={{ fontSize: '1.45rem', fontWeight: 900, color: scoreColor(novelty.novelty_score ?? 0), marginTop: 2 }}>
+                          {Number(novelty.novelty_score || 0).toFixed(1)}
+                        </div>
+                        <div style={{ fontSize: '0.66rem', color: 'var(--text-secondary)' }}>{novelty.is_anomalous ? 'Exceeds 5% Val-FPR' : 'Within normal'}</div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--text-secondary)' }}>
+                        EXPLANATIONS (ADSL OPT GATE + EdgeGAE RECONSTRUCTION ERROR)
+                      </div>
+                      {(novelty.reasons || []).map((reason, idx) => (
+                        <div key={idx} style={{ fontSize: '0.74rem', color: 'var(--text-primary)', background: 'rgba(255,255,255,0.025)', padding: '6px 10px', borderRadius: 6 }}>
+                          • {reason}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                    No unified assessment cached yet for this account.
+                  </div>
+                )}
               </div>
 
               {/* Subgraph Topology Map */}

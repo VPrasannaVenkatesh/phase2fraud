@@ -28,11 +28,12 @@ from .config import (
 
 
 def _detect_cycle_nodes(graph: nx.DiGraph) -> Set[str]:
-    """Returns all account nodes that participate in any simple cycle."""
+    """Returns all account nodes that participate in any cycle (SCC size >= 2)."""
     cycle_nodes: Set[str] = set()
     try:
-        for cycle in nx.simple_cycles(graph):
-            cycle_nodes.update(cycle)
+        for scc in nx.strongly_connected_components(graph):
+            if len(scc) >= 2:
+                cycle_nodes.update(scc)
     except Exception:
         pass
     return cycle_nodes
@@ -109,16 +110,20 @@ def generate_labels(graph: nx.DiGraph) -> Dict[str, int]:
         if in_deg >= mule_in and out_deg >= mule_out and short_dwell_count >= mule_dwell:
             is_mule = True
 
-        # Rule 2: Participates in a circular flow (cycle)
-        if node in cycle_nodes and tot_deg >= 2:
+        # Rule 2: High flow hub with extreme fan-in and fan-out
+        if in_deg >= (mule_in + 3) and out_deg >= (mule_out + 4):
             is_mule = True
 
-        # Rule 3: High fan-out distributor with amount splitting
-        if node in split_nodes and out_deg >= mule_out and in_deg >= 1:
+        # Rule 3: Participates in a circular flow with velocity or high degree
+        if node in cycle_nodes and ((short_dwell_count >= 1 and in_deg >= 5 and out_deg >= 5) or (in_deg >= mule_in and out_deg >= mule_in)):
             is_mule = True
 
-        # Rule 4: Rapid-forwarder that also aggregates from multiple senders
-        if node in rapid_nodes and in_deg >= mule_in:
+        # Rule 4: High fan-out distributor with amount splitting
+        if node in split_nodes and out_deg >= mule_out and in_deg >= 3:
+            is_mule = True
+
+        # Rule 5: Rapid-forwarder that also aggregates from multiple senders
+        if node in rapid_nodes and in_deg >= mule_in and out_deg >= 5:
             is_mule = True
 
         if is_mule:

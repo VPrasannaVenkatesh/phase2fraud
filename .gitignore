@@ -43,3 +43,6 @@ npm-debug.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Large external research datasets (>100MB GitHub limit)
+paper/data/elliptic/

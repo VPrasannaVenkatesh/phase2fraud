@@ -4,15 +4,17 @@ Write-Host "Starting Banking Behavioural Risk Analysis Platform" -ForegroundColo
 Write-Host "======================================================================" -ForegroundColor Cyan
 
 $Root = $PSScriptRoot
+$VenvPython = Join-Path $Root "backend\venv\Scripts\python.exe"
+$PyCmd = if (Test-Path $VenvPython) { "& '$VenvPython'" } else { "python" }
 
 Write-Host "[1/6] Launching Module 1 API & Live Simulator (Port 8000)..." -ForegroundColor Yellow
-Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$Root\backend'; python -m uvicorn main:app --port 8000 --reload"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$Root\backend'; `$env:PYTHONUTF8='1'; $PyCmd -m uvicorn main:app --port 8000 --reload"
 
 Write-Host "[2/6] Launching Module 2 Risk Monitoring API (Port 8001)..." -ForegroundColor Yellow
-Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$Root\backend'; python -m uvicorn risk_api:app --port 8001 --reload"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$Root\backend'; `$env:PYTHONUTF8='1'; $PyCmd -m uvicorn risk_api:app --port 8001 --reload"
 
 Write-Host "[3/6] Launching Module 3 Decentralized Coordinator API (Port 8002)..." -ForegroundColor Yellow
-Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$Root\backend'; python -m uvicorn coordinator_api:app --port 8002 --reload"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$Root\backend'; `$env:PYTHONUTF8='1'; $PyCmd -m uvicorn coordinator_api:app --port 8002 --reload"
 
 Write-Host "[4/6] Launching Live Transaction Simulator Dashboard (Port 5173)..." -ForegroundColor Yellow
 Start-Process powershell -ArgumentList "-NoExit", "-Command", "cd '$Root\frontend'; npm run dev"

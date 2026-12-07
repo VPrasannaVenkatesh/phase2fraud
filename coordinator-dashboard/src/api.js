@@ -117,6 +117,17 @@ export const coordinatorApi = {
 
   triggerMuleSinkFlow: () =>
     fetchJSON(`/api/adsl/simulate/mule-sink`, { method: 'POST' }),
+
+  // ── Unsupervised Novelty Detection (EdgeGAE) APIs ─────────────────────────
+  getNoveltyAssessment: (accountId, refresh = false) =>
+    fetchJSON(`/api/adsl/novelty/account/${encodeURIComponent(accountId)}${refresh ? '?refresh=true' : ''}`),
+
+  getNoveltyFlagged: (limit = 50, anomalousOnly = false) =>
+    fetchJSON(`/api/adsl/novelty/flagged?limit=${limit}&anomalous_only=${anomalousOnly}`),
+
+  // ── Unified ADSL OPT + EdgeGAE API ────────────────────────────────────────
+  getUnifiedAssessment: (accountId) =>
+    fetchJSON(`/api/adsl/unified/account/${encodeURIComponent(accountId)}`),
 };
 
 

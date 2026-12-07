@@ -5,23 +5,23 @@
   --bg-card-hover: rgba(22, 30, 48, 0.85);
   --border-color: rgba(255, 255, 255, 0.08);
   --border-glow: rgba(0, 229, 255, 0.3);
-  
+
   --text-primary: #F0F4F8;
   --text-secondary: #94A3B8;
   --text-muted: #64748B;
-  
+
   --accent-cyan: #00E5FF;
   --accent-cyan-glow: rgba(0, 229, 255, 0.15);
   --accent-blue: #3B82F6;
   --accent-purple: #A855F7;
-  
+
   --status-genuine: #10B981;
   --status-genuine-bg: rgba(16, 185, 129, 0.12);
   --status-mule: #F59E0B;
   --status-mule-bg: rgba(245, 158, 11, 0.12);
   --status-compromised: #EF4444;
   --status-compromised-bg: rgba(239, 68, 68, 0.12);
-  
+
   --font-main: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 }
@@ -38,7 +38,7 @@ body {
   font-family: var(--font-main);
   min-height: 100vh;
   overflow-x: hidden;
-  background-image: 
+  background-image:
     radial-gradient(at 0% 0%, rgba(0, 229, 255, 0.04) 0px, transparent 50%),
     radial-gradient(at 100% 100%, rgba(168, 85, 247, 0.04) 0px, transparent 50%),
     radial-gradient(at 50% 50%, rgba(59, 130, 246, 0.03) 0px, transparent 60%);
@@ -50,13 +50,16 @@ body {
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: var(--bg-primary);
 }
+
 ::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.15);
   border-radius: 4px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: var(--accent-cyan);
 }
@@ -224,29 +227,51 @@ select.input-control {
   border-radius: 50%;
   display: inline-block;
 }
+
 .pulse-dot.running {
   background: #10B981;
   box-shadow: 0 0 8px #10B981;
   animation: pulse-glow 1.5s infinite;
 }
+
 .pulse-dot.paused {
   background: #F59E0B;
   box-shadow: 0 0 8px #F59E0B;
 }
+
 .pulse-dot.stopped {
   background: #64748B;
 }
 
 @keyframes pulse-glow {
-  0% { transform: scale(0.95); opacity: 0.8; }
-  50% { transform: scale(1.15); opacity: 1; box-shadow: 0 0 12px #10B981; }
-  100% { transform: scale(0.95); opacity: 0.8; }
+  0% {
+    transform: scale(0.95);
+    opacity: 0.8;
+  }
+
+  50% {
+    transform: scale(1.15);
+    opacity: 1;
+    box-shadow: 0 0 12px #10B981;
+  }
+
+  100% {
+    transform: scale(0.95);
+    opacity: 0.8;
+  }
 }
 
 /* Animations */
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .fade-in {

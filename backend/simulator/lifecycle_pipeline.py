@@ -46,6 +46,15 @@ except Exception as _gnn_import_err:
     _GNN_AVAILABLE = False
     print(f"[Lifecycle] GNN module not available: {_gnn_import_err}")
 
+# ── Unified ADSL OPT + EdgeGAE Slow Path (runs OUTSIDE the >= 31 gate) ───────
+try:
+    from adsl_opt.unified_predictor import GLOBAL_UNIFIED_PREDICTOR
+    from novelty.storage import save_novelty_account_assessment
+    _UNIFIED_AVAILABLE = True
+except Exception as _uni_import_err:
+    _UNIFIED_AVAILABLE = False
+    print(f"[Lifecycle] Unified OPT+EdgeGAE module not available: {_uni_import_err}")
+
 
 
 class TransactionLifecyclePipeline:
@@ -215,6 +224,23 @@ class TransactionLifecyclePipeline:
         s_risk_score = float(local_risks.get("sender_risk_score", 0.0) or 0.0)
         r_risk_score = float(local_risks.get("receiver_risk_score", 0.0) or 0.0)
 
+        # Synchronize live graph node risk_score attributes using monotonic MAX aggregation
+        # so higher historical risk assessments are never overwritten by lower subsequent scores.
+        GLOBAL_NETWORK_GRAPH.update_account_risk_score(
+            account_id=sender_account_id,
+            bank=sender_bank,
+            risk_score=s_risk_score,
+            timestamp=timestamp,
+            aggregation="max",
+        )
+        GLOBAL_NETWORK_GRAPH.update_account_risk_score(
+            account_id=receiver_account_id,
+            bank=receiver_bank,
+            risk_score=r_risk_score,
+            timestamp=timestamp,
+            aggregation="max",
+        )
+
         # ── Step 4: XGBOOST TRANSACTION RISK ─────────────────────────────────
         GLOBAL_NETWORK_GRAPH.update_transaction_status(rec.transaction_id, "ASSESSING")
 
@@ -311,6 +337,14 @@ class TransactionLifecyclePipeline:
             account_id=receiver_account_id,
             direct_tx_risk=combined_result["xgboost_risk_score"],
             account_behav_risk=r_risk_score,
+        )
+        GLOBAL_NETWORK_GRAPH.update_account_risk_score(
+            account_id=receiver_account_id,
+            bank=receiver_bank,
+            risk_score=r_risk_score,
+            propagated_risk=float(propagation.get("network_contextual_risk", 0.0) or 0.0),
+            timestamp=timestamp,
+            aggregation="max",
         )
 
         # ── Step 13: PPO ADAPTIVE DECISION EVALUATION ─────────────────────────
@@ -441,6 +475,31 @@ class TransactionLifecyclePipeline:
 
             threading.Thread(target=_run_gnn_async, daemon=True).start()
             gnn_analysis["triggered"] = True
+
+        # ── Step 12B: UNIFIED ADSL OPT + EdgeGAE SLOW PATH (OUTSIDE >= 31 gate)
+        # Runs both BiDirGatedEdgeGATv2 (known mules) and EdgeGAE (unseen novelty)
+        # in one pass so low-scored unseen mule topologies are still audited.
+        if _UNIFIED_AVAILABLE and GLOBAL_UNIFIED_PREDICTOR.is_loaded:
+            def _run_unified_slow_path():
+                try:
+                    for acc_id, acc_bank in (
+                        (receiver_account_id, receiver_bank),
+                        (sender_account_id, sender_bank),
+                    ):
+                        uni_res = GLOBAL_UNIFIED_PREDICTOR.predict_account(
+                            account_id=acc_id,
+                            trigger_tx_id=rec.transaction_id,
+                        )
+                        if uni_res.get("model_loaded"):
+                            save_novelty_account_assessment(
+                                uni_res,
+                                pg_conn=self.conns.get(acc_bank),
+                                trigger_tx_id=rec.transaction_id,
+                            )
+                except Exception as _uni_err:
+                    print(f"[Unified Slow-Path] Error: {_uni_err}")
+
+            threading.Thread(target=_run_unified_slow_path, daemon=True).start()
 
 
         # ── Step 15: DATABASE STORAGE (All 18 Attributes Persisted) ───────────

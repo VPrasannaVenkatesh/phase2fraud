@@ -201,7 +201,7 @@ export default function App() {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-primary, #030712)' }}>
-      
+
       {/* Toast Notification */}
       {toast && (
         <div style={{
